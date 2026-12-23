@@ -37,6 +37,8 @@ class GraniteEngine:
         cuda = torch.cuda.is_available()
         self.device = "cuda" if cuda else "cpu"
         self._dtype = torch.bfloat16 if cuda else torch.float32  # CPUs lack fast bf16
+        if os.getenv("GRANITE_DTYPE", "").lower() in {"bfloat16", "bf16"}:  # halves memory on small servers
+            self._dtype = torch.bfloat16
         if not cuda:
             torch.set_num_threads(max(1, os.cpu_count() or 4))
         # Image splitting multiplies the image tokens; ID cards are small and need one tile.

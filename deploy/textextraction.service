@@ -21,6 +21,8 @@ ExecStart=/Data/TextExtraction/venv/bin/python -m uvicorn backend.app.main:app -
 MemoryLimit=3G
 CPUShares=256
 Nice=10
+# If the whole server runs out of memory, stop this app first, not the other projects
+OOMScoreAdjust=500
 Restart=on-failure
 RestartSec=5
 StandardOutput=append:/Data/TextExtraction/logs/app.log

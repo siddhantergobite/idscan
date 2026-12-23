@@ -50,6 +50,8 @@ class NuqtaEngine:
         self._lock = threading.Lock()
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
         self._dtype = torch.bfloat16 if self.device == "cuda" else torch.float32
+        if os.getenv("NUQTA_DTYPE", "").lower() in {"bfloat16", "bf16"}:  # halves memory on small servers
+            self._dtype = torch.bfloat16
         if self.device == "cpu":
             torch.set_num_threads(max(1, os.cpu_count() or 4))
         self._processor = AutoProcessor.from_pretrained(REPO)
