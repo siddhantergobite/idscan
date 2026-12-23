@@ -196,9 +196,8 @@ DRIVING_LICENSE_TITLE_ALIASES = (
 
 # The three selectable readers. The UI only shows "Model 1/2/3"; the names stay on the server.
 MODEL_CHOICES = {
-    "1": ("granite", "ibm-granite/granite-docling-v2-2b"),
-    "2": ("granite", "ibm-granite/granite-docling-v2-500m"),
-    "3": ("nuqta", None),
+    "1": ("granite", "ibm-granite/granite-docling-v2-500m"),
+    "2": ("nuqta", None),
 }
 _model_engines: dict[str, Any] = {}
 _model_engines_lock = threading.Lock()
@@ -207,8 +206,8 @@ _model_engines_lock = threading.Lock()
 def get_model_engine(choice: str) -> Any:
     """Return the engine for Model 1/2/3, loading it the first time it is chosen."""
     if choice not in MODEL_CHOICES:
-        choice = "2"
-    if choice == "2":
+        choice = "1"
+    if choice == "1":
         return get_indic_engine()  # the default model, also warmed up at startup
     with _model_engines_lock:
         if choice not in _model_engines:
@@ -1696,7 +1695,7 @@ def detect_ocr_scripts(text: str) -> list[str]:
 _rapid_engine = None
 
 
-def analyze_bytes_granite(data: bytes, filename: str, model: str = "2") -> dict[str, Any]:
+def analyze_bytes_granite(data: bytes, filename: str, model: str = "1") -> dict[str, Any]:
     """Read each page with Granite-Docling, then extract fields for the supported ID documents."""
     from .granite_engine import doclang_to_lines
     from .id_docs import extract_merged
@@ -1705,7 +1704,7 @@ def analyze_bytes_granite(data: bytes, filename: str, model: str = "2") -> dict[
     started = time.perf_counter()
     extension = Path(filename or "").suffix.lower()
     pages, total_pages, truncated = load_image_pages(data, extension)
-    model = model if model in MODEL_CHOICES else "2"
+    model = model if model in MODEL_CHOICES else "1"
     engine = get_model_engine(model)
     logger.info("analyze: UI model %s -> %s", model, getattr(engine, "model_id", None) or "Nuqta-Arabic-OCR-0.8B")
     global _rapid_engine
@@ -1767,7 +1766,7 @@ def analyze_bytes_granite(data: bytes, filename: str, model: str = "2") -> dict[
     }
 
 
-def analyze_bytes(data: bytes, filename: str, model: str = "2") -> dict[str, Any]:
+def analyze_bytes(data: bytes, filename: str, model: str = "1") -> dict[str, Any]:
     if USE_GRANITE:
         return analyze_bytes_granite(data, filename, model)
     started = time.perf_counter()
@@ -1947,7 +1946,7 @@ async def reject_non_local_origins(request: Request, call_next: Any) -> Any:
 
 
 @app.post("/api/analyze")
-async def analyze(request: Request, filename: str, model: str = "2") -> dict[str, Any]:
+async def analyze(request: Request, filename: str, model: str = "1") -> dict[str, Any]:
     extension = Path(filename).suffix.lower()
     if extension != ".pdf" and extension not in ALLOWED_IMAGE_EXTENSIONS:
         raise HTTPException(status_code=415, detail="Use a supported image or PDF file.")

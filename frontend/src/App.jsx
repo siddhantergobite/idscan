@@ -107,7 +107,7 @@ export default function App() {
   const [files, setFiles] = useState([]);
   const [isDragging, setIsDragging] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [model, setModel] = useState('2');
+  const [model, setModel] = useState('1');
   const [serviceStatus, setServiceStatus] = useState('checking');
   const serviceOnline = serviceStatus === 'ready';
   const [toast, setToast] = useState('');
@@ -261,7 +261,6 @@ export default function App() {
                 <select value={model} onChange={(event) => setModel(event.target.value)} disabled={isAnalyzing} aria-label="Select the model">
                   <option value="1">Model 1</option>
                   <option value="2">Model 2</option>
-                  <option value="3">Model 3</option>
                 </select>
               </span>
             </label>
