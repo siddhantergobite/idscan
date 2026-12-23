@@ -203,13 +203,37 @@ _model_engines: dict[str, Any] = {}
 _model_engines_lock = threading.Lock()
 
 
+_default_unloaded = False  # True once Model 1 was dropped from memory to make room for Model 2
+
+
+def _unload_other_models(keep: str) -> None:
+    """With ONE_MODEL_AT_A_TIME=1 (small servers) free the other model before loading this one."""
+    global _indic_engine, _default_unloaded
+    import gc
+
+    if keep != "1" and _indic_engine is not None:
+        _indic_engine = None
+        _default_unloaded = True
+    for key in [k for k in _model_engines if k != keep]:
+        del _model_engines[key]
+    gc.collect()
+
+
 def get_model_engine(choice: str) -> Any:
-    """Return the engine for Model 1/2/3, loading it the first time it is chosen."""
+    """Return the engine for Model 1/2, loading it the first time it is chosen."""
+    global _default_unloaded
     if choice not in MODEL_CHOICES:
         choice = "1"
+    one_at_a_time = os.getenv("ONE_MODEL_AT_A_TIME", "0") == "1"
     if choice == "1":
+        if one_at_a_time and _model_engines:
+            with _model_engines_lock:
+                _unload_other_models("1")
+        _default_unloaded = False
         return get_indic_engine()  # the default model, also warmed up at startup
     with _model_engines_lock:
+        if one_at_a_time:
+            _unload_other_models(choice)
         if choice not in _model_engines:
             kind, model_id = MODEL_CHOICES[choice]
             if kind == "nuqta":
@@ -1896,7 +1920,7 @@ def health() -> dict[str, str]:
     with _indic_engine_lock:
         engine = _indic_engine
         error = _indic_engine_error
-        should_initialize = engine is None and error is None and not _indic_engine_initializing
+        should_initialize = engine is None and error is None and not _indic_engine_initializing and not _default_unloaded
         if should_initialize:
             _indic_engine_initializing = True
 
@@ -1916,6 +1940,8 @@ def health() -> dict[str, str]:
 
     if error:
         status = "error"
+    elif engine is None and _default_unloaded:
+        status = "ok"  # Model 2 is loaded; Model 1 loads again when chosen
     elif engine is None:
         status = "starting"
     else:
@@ -1940,6 +1966,10 @@ async def reject_non_local_origins(request: Request, call_next: Any) -> Any:
         parsed = urlparse(origin)
         local_host = parsed.hostname in {"127.0.0.1", "localhost"}
         local_port = parsed.port in {5173, 5174, 4173}
+        # Production: hosts listed in ALLOWED_ORIGIN_HOSTS (comma separated, e.g. demo3.ergobite.com) are accepted.
+        extra_hosts = {h.strip().lower() for h in os.getenv("ALLOWED_ORIGIN_HOSTS", "").split(",") if h.strip()}
+        if parsed.hostname and parsed.hostname.lower() in extra_hosts:
+            return await call_next(request)
         if not local_host or not local_port:
             return JSONResponse(status_code=403, content={"detail": "This OCR service accepts requests from its local app only."})
     return await call_next(request)

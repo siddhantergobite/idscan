@@ -1,0 +1,30 @@
+[Unit]
+Description=TextExtraction - passport and driving licence text extraction
+After=network.target
+
+[Service]
+User=textextraction
+Group=textextraction
+WorkingDirectory=/var/www/textextraction
+# Everything large lives under /Data (the root disk is nearly full)
+Environment=HF_HOME=/Data/TextExtraction/models
+Environment=HOME=/Data/TextExtraction
+Environment=TMPDIR=/Data/TextExtraction/tmp
+# Small server: keep one model in memory at a time, and accept requests from demo3
+Environment=ONE_MODEL_AT_A_TIME=1
+Environment=ALLOWED_ORIGIN_HOSTS=demo3.ergobite.com
+Environment=GRANITE_MAX_NEW_TOKENS=500
+Environment=GRANITE_MAX_SECONDS=240
+Environment=OMP_NUM_THREADS=2
+ExecStart=/Data/TextExtraction/venv/bin/python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8801
+# Protect the other projects: hard memory cap (systemd 245 on cgroup v1 uses MemoryLimit) and low CPU priority
+MemoryLimit=3G
+CPUShares=256
+Nice=10
+Restart=on-failure
+RestartSec=5
+StandardOutput=append:/Data/TextExtraction/logs/app.log
+StandardError=append:/Data/TextExtraction/logs/app.err.log
+
+[Install]
+WantedBy=multi-user.target

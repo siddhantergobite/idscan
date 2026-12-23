@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
+const API_BASE = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
 const SUPPORTED_FILES = /\.(jpe?g|png|webp|bmp|gif|tiff?|heic|heif|avif|pdf)$/i;
 
@@ -122,7 +123,7 @@ export default function App() {
       const controller = new AbortController();
       const timeoutId = window.setTimeout(() => controller.abort(), 5000);
       try {
-        const response = await fetch('/api/health', { signal: controller.signal });
+        const response = await fetch(`${API_BASE}/api/health`, { signal: controller.signal });
         const health = response.ok ? await response.json() : null;
         if (mounted) setServiceStatus(response.ok
           ? (health?.status === 'ok' ? 'ready' : health?.status === 'error' ? 'failed' : 'starting')
@@ -193,7 +194,7 @@ export default function App() {
         nextIndex += 1;
         setFiles((current) => current.map((entry) => entry.id === item.id ? { ...entry, status: 'processing', error: '' } : entry));
         try {
-          const endpoint = `/api/analyze?filename=${encodeURIComponent(item.file.name)}&model=${model}`;
+          const endpoint = `${API_BASE}/api/analyze?filename=${encodeURIComponent(item.file.name)}&model=${model}`;
           const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': item.file.type || 'application/octet-stream' }, body: item.file });
           const payload = await response.json().catch(() => ({}));
           if (!response.ok) throw new Error(payload.detail || 'OCR could not process this file.');
