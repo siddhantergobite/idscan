@@ -1,0 +1,37 @@
+node_modules/
+frontend/node_modules/
+frontend/dist/
+dist/
+.venv/
+__pycache__/
+*.py[cod]
+backend/.models/
+.pytest_cache/
+
+# --- added for the idscan repo ---
+# card images / test data (personal data, never commit)
+tmp/
+test-data/
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.pdf
+# local scratch, old reports, archives
+reports/
+notebooks/
+*.zip
+hello.text
+# secrets and local config
+.env
+.env.*
+# models and caches
+*.safetensors
+*.bin
+*.onnx
+hf/
+.cache/
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/

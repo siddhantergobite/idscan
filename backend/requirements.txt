@@ -1,0 +1,7 @@
+-r requirements-common.txt
+transformers>=5.23.0
+torch
+torchvision
+docling-core
+accelerate
+rapidocr-onnxruntime>=1.4.4

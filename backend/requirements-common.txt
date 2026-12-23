@@ -1,0 +1,7 @@
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30,<1
+pypdfium2>=4.30,<6
+Pillow>=12,<13
+opencv-python-headless>=4.10,<6
+pillow-heif>=0.18,<2
+pillow-avif-plugin>=1.4,<2
