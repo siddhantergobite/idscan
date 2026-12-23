@@ -240,9 +240,9 @@ export default function App() {
   return (
     <div className="page-shell">
       <header className="topbar">
-        <a className="brand" href="#top" aria-label="ID Scan home">
+        <a className="brand" href="#top" aria-label="TextExtraction home">
           <span className="brand-mark"><ShieldIcon /></span>
-          <span className="brand-word">id<span>scan.</span></span>
+          <span className="brand-word">Text<span>Extraction.</span></span>
         </a>
         <div className={`local-status ${serviceOnline ? 'online' : 'offline'}`}><span className="status-dot" /><LockIcon /><span>{statusLabel}</span></div>
       </header>
