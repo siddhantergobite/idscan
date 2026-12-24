@@ -35,3 +35,6 @@ hf/
 .DS_Store
 Thumbs.db
 .vscode/
+
+# site assets (logo, favicon) are not personal data
+!frontend/public/*.png
