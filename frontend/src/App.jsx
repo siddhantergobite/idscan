@@ -1,19 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 const API_BASE = (import.meta.env.BASE_URL || '/').replace(/\/$/, '');
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
 const SUPPORTED_FILES = /\.(jpe?g|png|webp|bmp|gif|tiff?|heic|heif|avif|pdf)$/i;
 
-function ShieldIcon({ className = '' }) {
-  return <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3 19 6v5.5c0 4.7-2.9 7.8-7 9.5-4.1-1.7-7-4.8-7-9.5V6l7-3Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /><path d="m9 12 2 2 4-4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
-}
-
 function UploadIcon() {
   return <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
-}
-
-function LockIcon() {
-  return <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="4" y="8" width="12" height="9" rx="2" stroke="currentColor" strokeWidth="1.5" /><path d="M6.5 8V5.75a3.5 3.5 0 0 1 7 0V8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>;
 }
 
 function FileIcon() {
@@ -30,10 +23,11 @@ function formatDuration(ms) {
   return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} sec`;
 }
 
-function FileCard({ item, index, onRemove, disabled }) {
+function FileCard({ item, onRemove, disabled }) {
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
   const [previewFailed, setPreviewFailed] = useState(false);
+  const [viewing, setViewing] = useState(false);
   const { result } = item;
   const visibleWarnings = result?.warnings || [];
   const hasRecognizedText = Boolean(result?.raw_text?.trim());
@@ -42,6 +36,18 @@ function FileCard({ item, index, onRemove, disabled }) {
   );
   const isImage = /\.(jpe?g|png|webp|bmp|gif|tiff?|heic|heif|avif)$/i.test(item.file.name);
   const isPdf = /\.pdf$/i.test(item.file.name);
+
+  useEffect(() => {
+    if (!viewing) return undefined;
+    const onKey = (event) => { if (event.key === 'Escape') setViewing(false); };
+    document.addEventListener('keydown', onKey);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [viewing]);
 
   const copyFields = async () => {
     const fields = Object.fromEntries((result?.fields || []).map((field) => [field.key, field.value]));
@@ -59,12 +65,11 @@ function FileCard({ item, index, onRemove, disabled }) {
   return (
     <article className={`file-card file-card-${item.status}`}>
       <header className="file-card-header">
-        <span className="file-index">{String(index).padStart(2, '0')}</span>
         <div className="file-card-title">
           <span className="file-name" title={item.file.name}>{item.file.name}</span>
           <span className="file-size">{isImage ? 'IMAGE' : 'PDF'} · {formatBytes(item.file.size)}</span>
         </div>
-        <a className="original-file-link" href={item.url} target="_blank" rel="noreferrer">View original</a>
+        <button type="button" className="original-file-link" onClick={() => setViewing(true)}>View original</button>
         <button className="remove-file" onClick={onRemove} disabled={disabled} aria-label={`Remove ${item.file.name}`}><span aria-hidden="true">×</span></button>
       </header>
 
@@ -74,7 +79,7 @@ function FileCard({ item, index, onRemove, disabled }) {
 
       <div className={`card-processing processing-${item.status}${needsReview ? ' processing-review' : ''}`}>
         <span className="processing-dot" />
-        <span>{item.status === 'queued' ? 'Queued for analysis' : item.status === 'processing' ? 'Reading and extracting locally…' : item.status === 'done' ? (!hasRecognizedText ? 'No text detected - review image' : needsReview ? 'Document not recognized' : 'Processed') : 'Could not analyze this file'}</span>
+        <span>{item.status === 'queued' ? 'Queued for analysis' : item.status === 'processing' ? 'Extracting text…' : item.status === 'done' ? (!hasRecognizedText ? 'No text detected - review image' : needsReview ? 'Document not recognized' : 'Processed') : 'Could not analyze this file'}</span>
         {item.error && <p className="card-error">{item.error}</p>}
       </div>
 
@@ -82,7 +87,6 @@ function FileCard({ item, index, onRemove, disabled }) {
         <hr className="card-divider" />
         <div className="extraction-heading">
           <div>
-            <p className="eyebrow">OCR &amp; EXTRACTED FIELDS</p>
             <h3>{result.document_label}</h3>
             <p className="extraction-meta">{result.pages_scanned} {result.pages_scanned === 1 ? 'page' : 'pages'} · {formatDuration(result.elapsed_ms)}</p>
           </div>
@@ -99,6 +103,25 @@ function FileCard({ item, index, onRemove, disabled }) {
           <pre>{result.raw_text || 'No text detected.'}</pre>
         </details>
       </section>}
+
+      {viewing && createPortal(
+        <div className="viewer-backdrop" onClick={() => setViewing(false)}>
+          <div className="viewer" role="dialog" aria-modal="true" aria-label={`Original file ${item.file.name}`} onClick={(event) => event.stopPropagation()}>
+            <div className="viewer-header">
+              <span className="viewer-title">{item.file.name}</span>
+              <button type="button" className="viewer-close" onClick={() => setViewing(false)} aria-label="Close" autoFocus>×</button>
+            </div>
+            <div className="viewer-body">
+              {isImage && !previewFailed
+                ? <img src={item.url} alt={`Original ${item.file.name}`} />
+                : isPdf
+                  ? <iframe src={item.url} title={`Original ${item.file.name}`} />
+                  : <p className="viewer-empty">Preview is not available for this file type.</p>}
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
     </article>
   );
 }
@@ -151,6 +174,7 @@ export default function App() {
   };
 
   const addFiles = (incoming) => {
+    if (isAnalyzing) return;
     const chosen = Array.from(incoming || []);
     const allowed = chosen.filter((file) => SUPPORTED_FILES.test(file.name));
     const tooLarge = allowed.filter((file) => file.size > MAX_FILE_SIZE).length;
@@ -178,11 +202,9 @@ export default function App() {
 
   const analyzeAll = async () => {
     if (!serviceOnline) {
-      notify(serviceStatus === 'starting'
-        ? 'The backend is running, but the OCR model is not ready yet. Wait for startup; if the container is stopped, run scripts\\start-indic-ocr.ps1.'
-        : serviceStatus === 'checking'
-          ? 'Checking the local backend and OCR model. Wait for the status in the header to update.'
-          : 'The backend API is offline. Start it with scripts\\start-backend.ps1.');
+      notify(serviceStatus === 'starting' || serviceStatus === 'checking'
+        ? 'The service is still starting. Please try again in a moment.'
+        : 'The service is not reachable right now. Please try again shortly.');
       return;
     }
     setIsAnalyzing(true);
@@ -197,10 +219,10 @@ export default function App() {
           const endpoint = `${API_BASE}/api/analyze?filename=${encodeURIComponent(item.file.name)}&model=${model}`;
           const response = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': item.file.type || 'application/octet-stream' }, body: item.file });
           const payload = await response.json().catch(() => ({}));
-          if (!response.ok) throw new Error(payload.detail || 'OCR could not process this file.');
+          if (!response.ok) throw new Error(payload.detail || 'This file could not be processed.');
           setFiles((current) => current.map((entry) => entry.id === item.id ? { ...entry, status: 'done', result: payload, error: '' } : entry));
         } catch (error) {
-          setFiles((current) => current.map((entry) => entry.id === item.id ? { ...entry, status: 'error', error: error.message || 'Local OCR service could not be reached.' } : entry));
+          setFiles((current) => current.map((entry) => entry.id === item.id ? { ...entry, status: 'error', error: error.message || 'The service could not be reached.' } : entry));
         }
       }
     };
@@ -211,6 +233,7 @@ export default function App() {
   const handleDrop = (event) => {
     event.preventDefault();
     setIsDragging(false);
+    if (isAnalyzing) return;
     addFiles(event.dataTransfer.files);
   };
 
@@ -220,96 +243,78 @@ export default function App() {
   const failedCount = files.filter((item) => item.status === 'error').length;
   const queuedCount = files.length - completeCount;
   const serviceMessage = serviceOnline
-    ? 'Files are sent only to local Granite-Docling model on this machine; files are analyzed one at a time.'
-    : serviceStatus === 'starting'
-      ? 'Backend is running, but the OCR model is not ready yet. Wait for startup; if the container is stopped, run scripts\\start-indic-ocr.ps1.'
-      : serviceStatus === 'checking'
-        ? 'Checking the local backend and OCR model…'
-        : serviceStatus === 'failed'
-          ? 'OCR startup failed. Check the backend terminal for the error, then restart it after fixing the setup.'
-        : 'Backend API is offline. Start scripts\\start-backend.ps1.';
-  const statusLabel = serviceStatus === 'ready'
-    ? 'Local OCR ready'
-    : serviceStatus === 'starting'
-      ? 'OCR starting'
-      : serviceStatus === 'checking'
-        ? 'Checking local OCR…'
-        : serviceStatus === 'failed'
-          ? 'OCR startup failed'
-        : 'Backend offline';
+    ? ''
+    : serviceStatus === 'failed'
+      ? 'The service failed to start. Please contact the administrator.'
+      : serviceStatus === 'offline'
+        ? 'The service is not reachable right now.'
+        : 'The service is starting…';
 
   return (
     <div className="page-shell">
       <header className="topbar">
-        <a className="brand" href="#top" aria-label="TextExtraction home">
-          <span className="brand-mark"><ShieldIcon /></span>
-          <span className="brand-word">Text<span>Extraction.</span></span>
-        </a>
-        <div className={`local-status ${serviceOnline ? 'online' : 'offline'}`}><span className="status-dot" /><LockIcon /><span>{statusLabel}</span></div>
+        <div className="topbar-inner">
+          <a className="brand" href="https://ergobite.com" target="_blank" rel="noreferrer"><img src={`${import.meta.env.BASE_URL}ergobite-logo.png`} alt="Ergobite" width="144" height="36" /></a>
+        </div>
       </header>
 
       <main id="top" className="main-content">
-        <div className="heading-row">
+        <div className="page-head">
           <div>
-            <p className="eyebrow">THE CARD DESK</p>
-            <h1>Upload multiple cards. Extract the fields.</h1>
-            <p className="intro">Select or drop several Aadhaar, Emirates ID, passport or driving licence images and PDFs in one action. Each file gets its own type detection and extracted fields.</p>
+            <h1>Document Text Extraction</h1>
+            <p className="page-sub">Extract details from Aadhaar, Emirates ID, passports and driving licences.</p>
           </div>
-          <div className="heading-side">
-            <label className="model-select">
-              <span className="model-select-label">Select the model</span>
-              <span className="model-select-box">
-                <select value={model} onChange={(event) => setModel(event.target.value)} disabled={isAnalyzing} aria-label="Select the model">
-                  <option value="1">Model 1</option>
-                  <option value="2">Model 2</option>
-                </select>
-              </span>
-            </label>
-<div className="steps" aria-label="Upload, detect, review"><span className="step active">01 <small>UPLOAD</small></span><i /><span className="step">02 <small>DETECT</small></span><i /><span className="step">03 <small>REVIEW</small></span></div>
+          <div className="toolbar">
+            <label className="model-select" htmlFor="model-select">Select the model</label>
+            <select id="model-select" className="select" value={model} onChange={(event) => setModel(event.target.value)} disabled={isAnalyzing}>
+              <option value="1">Model 1</option>
+              <option value="2">Model 2</option>
+            </select>
           </div>
         </div>
 
         <section
-          className={`dropzone${isDragging ? ' dragging' : ''}${files.length ? ' compact' : ''}`}
-          onDragEnter={(event) => { event.preventDefault(); setIsDragging(true); }}
+          className={`dropzone${isDragging && !isAnalyzing ? ' dragging' : ''}${files.length ? ' compact' : ''}${isAnalyzing ? ' locked' : ''}`}
+          aria-disabled={isAnalyzing}
+          onDragEnter={(event) => { event.preventDefault(); if (!isAnalyzing) setIsDragging(true); }}
           onDragOver={(event) => event.preventDefault()}
           onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setIsDragging(false); }}
           onDrop={handleDrop}
           aria-label="Upload multiple card images or PDFs"
         >
-          <input ref={inputRef} className="file-input" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.bmp,.gif,.tif,.tiff,.heic,.heif,.avif,.pdf,application/pdf" onChange={(event) => { addFiles(event.target.files); event.target.value = ''; }} />
+          <input ref={inputRef} className="file-input" type="file" multiple disabled={isAnalyzing} accept=".jpg,.jpeg,.png,.webp,.bmp,.gif,.tif,.tiff,.heic,.heif,.avif,.pdf,application/pdf" onChange={(event) => { addFiles(event.target.files); event.target.value = ''; }} />
           <div className="empty-upload">
-            <div className="upload-icon"><UploadIcon /></div>
-            <h2>{isDragging ? 'Drop files to add them to your batch' : 'Drop multiple card files here'}</h2>
-            <p className="browse-line">or <button className="text-button" onClick={() => inputRef.current?.click()}>browse multiple files</button> from your device</p>
-            <div className="file-types"><span>JPG</span><span>PNG</span><span>WEBP</span><span>TIFF</span><span>HEIC</span><span>PDF</span><b>· Select several at once · 25 MB max per file</b></div>
+            <UploadIcon />
+            <h2>{isAnalyzing ? 'Analysis in progress' : isDragging ? 'Drop files to add them to your batch' : 'Drop card files here'}</h2>
+            {isAnalyzing
+              ? <p className="browse-line">Uploads are locked until the current batch finishes.</p>
+              : <p className="browse-line">or <button type="button" className="text-button" onClick={() => inputRef.current?.click()}>browse files</button> from your device</p>}
+            <p className="file-types">JPG, PNG, WEBP, TIFF, HEIC or PDF · up to 25 MB per file</p>
           </div>
         </section>
 
         {files.length > 0 && <section className="queue-section" aria-label="Files to analyze">
           <div className="section-heading">
             <div>
-              <p className="eyebrow">YOUR UPLOADS</p>
-              <h2>{files.length} {files.length === 1 ? 'file' : 'files'} selected</h2>
+              <h2>{files.length} {files.length === 1 ? 'file' : 'files'}</h2>
               <p className="queue-summary">{[
                 `${completeCount} complete`,
                 processingCount ? `${processingCount} processing` : '',
                 waitingCount ? `${waitingCount} waiting` : '',
                 failedCount ? `${failedCount} failed` : '',
-                'each file keeps its own preview and results',
               ].filter(Boolean).join(' · ')}</p>
             </div>
             <div className="queue-heading-actions">
-              <button className="button button-primary add-more-button" onClick={() => inputRef.current?.click()}><UploadIcon />Add more files</button>
+              <button className="button button-primary add-more-button" onClick={() => inputRef.current?.click()} disabled={isAnalyzing}><UploadIcon />Add more files</button>
               <button className="button button-secondary clear-all-button" onClick={clearFiles} disabled={isAnalyzing}>Clear all</button>
             </div>
           </div>
           <div className="file-card-grid">
-            {files.map((item, index) => <FileCard key={item.id} item={item} index={index + 1} onRemove={() => removeFile(item.id)} disabled={isAnalyzing} />)}
+            {files.map((item) => <FileCard key={item.id} item={item} onRemove={() => removeFile(item.id)} disabled={isAnalyzing} />)}
           </div>
           <div className="queue-actions">
-            <p>{serviceMessage}</p>
-              <button className="button button-primary" onClick={analyzeAll} disabled={isAnalyzing || queuedCount === 0 || !serviceOnline}>{isAnalyzing ? <><span className="spinner" /> Analyzing batch…</> : !serviceOnline ? (serviceStatus === 'checking' ? 'Checking local OCR…' : serviceStatus === 'starting' ? 'Waiting for OCR model…' : serviceStatus === 'failed' ? 'OCR startup failed' : 'OCR backend offline') : `Analyze all ${queuedCount} ${queuedCount === 1 ? 'file' : 'files'}`}</button>
+            {serviceMessage && <p>{serviceMessage}</p>}
+              <button className="button button-primary" onClick={analyzeAll} disabled={isAnalyzing || queuedCount === 0 || !serviceOnline}>{isAnalyzing ? <><span className="spinner" /> Analyzing batch…</> : !serviceOnline ? (serviceStatus === 'checking' ? 'Checking…' : serviceStatus === 'starting' ? 'Starting…' : serviceStatus === 'failed' ? 'Unavailable' : 'Offline') : `Analyze all ${queuedCount} ${queuedCount === 1 ? 'file' : 'files'}`}</button>
           </div>
         </section>}
       </main>
