@@ -9,6 +9,54 @@ function UploadIcon() {
   return <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
 
+const MODELS = [{ value: '1', label: 'Model 1' }, { value: '2', label: 'Model 2' }];
+
+/** One dropdown that carries its own name: "Select the model" is inside the control and at the top of the list. */
+function ModelPicker({ value, onChange, disabled }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef(null);
+  const current = MODELS.find((m) => m.value === value) || MODELS[0];
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = (event) => { if (!root.current?.contains(event.target)) setOpen(false); };
+    document.addEventListener('mousedown', away);
+    return () => document.removeEventListener('mousedown', away);
+  }, [open]);
+  useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
+
+  const pick = (next) => { onChange(next); setOpen(false); root.current?.querySelector('button')?.focus(); };
+  const move = (step) => pick(MODELS[(MODELS.indexOf(current) + step + MODELS.length) % MODELS.length].value);
+  const onKeyDown = (event) => {
+    if (event.key === 'Escape') setOpen(false);
+    else if (event.key === 'ArrowDown') { event.preventDefault(); if (open) move(1); else setOpen(true); }
+    else if (event.key === 'ArrowUp') { event.preventDefault(); if (open) move(-1); else setOpen(true); }
+  };
+
+  return (
+    <div className="dropdown" ref={root} onKeyDown={onKeyDown}>
+      <button type="button" className="dropdown-button" aria-haspopup="listbox" aria-expanded={open} disabled={disabled} onClick={() => setOpen(!open)}>
+        <span className="dropdown-caption">Select the model</span>
+        <span className="dropdown-value">{current.label}</span>
+        <svg viewBox="0 0 12 8" width="12" height="8" fill="none" aria-hidden="true"><path d="M1 1.5 6 6.5l5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </button>
+      {open && (
+        <div className="dropdown-menu">
+          <div className="dropdown-heading" id="model-menu-heading">Select the model</div>
+          <ul role="listbox" aria-labelledby="model-menu-heading">
+            {MODELS.map((m) => (
+              <li key={m.value} role="option" aria-selected={m.value === value} className={m.value === value ? 'selected' : ''} onClick={() => pick(m.value)}>
+                {m.label}
+                {m.value === value && <svg viewBox="0 0 16 12" width="14" height="10" fill="none" aria-hidden="true"><path d="m1.5 6 4 4 9-9" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function FileIcon() {
   return <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 3.75h6.2L19 9.6v10.65H7a2 2 0 0 1-2-2V5.75a2 2 0 0 1 2-2Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /><path d="M13 4v6h5.8M8.5 14h7M8.5 17h7" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>;
 }
@@ -258,20 +306,31 @@ export default function App() {
         </div>
       </header>
 
-      <main id="top" className="main-content">
-        <div className="page-head">
-          <div>
-            <h1>Document Text Extraction</h1>
-            <p className="page-sub">Extract details from Aadhaar, Emirates ID, passports and driving licences.</p>
-          </div>
-          <div className="toolbar">
-            <label className="model-select" htmlFor="model-select">Select the model</label>
-            <select id="model-select" className="select" value={model} onChange={(event) => setModel(event.target.value)} disabled={isAnalyzing}>
-              <option value="1">Model 1</option>
-              <option value="2">Model 2</option>
-            </select>
-          </div>
+      <section className="hero">
+        <div className="hero-inner">
+          <h1>Document Text Extraction</h1>
+          <p className="hero-sub">Extract details from Aadhaar, Emirates ID, passports and driving licences.</p>
+          <ul className="doc-chips" aria-label="Supported documents">
+            <li>Aadhaar</li>
+            <li>Emirates ID</li>
+            <li>Passport</li>
+            <li>Driving licence</li>
+          </ul>
         </div>
+        <span className="hero-art" aria-hidden="true"><i /><i /><i /><i /><i /></span>
+      </section>
+
+      <main id="top" className="main-content">
+        <div className="panel">
+          <div className="panel-head">
+            <div>
+              <h2>Upload documents</h2>
+              <p>Images and PDFs, several at a time.</p>
+            </div>
+            <div className="toolbar">
+              <ModelPicker value={model} onChange={setModel} disabled={isAnalyzing} />
+            </div>
+          </div>
 
         <section
           className={`dropzone${isDragging && !isAnalyzing ? ' dragging' : ''}${files.length ? ' compact' : ''}${isAnalyzing ? ' locked' : ''}`}
@@ -292,6 +351,7 @@ export default function App() {
             <p className="file-types">JPG, PNG, WEBP, TIFF, HEIC or PDF · up to 25 MB per file</p>
           </div>
         </section>
+        </div>
 
         {files.length > 0 && <section className="queue-section" aria-label="Files to analyze">
           <div className="section-heading">
@@ -318,6 +378,12 @@ export default function App() {
           </div>
         </section>}
       </main>
+
+      <footer className="site-footer">
+        <div className="footer-inner">
+          <span>© {new Date().getFullYear()} Ergobite Tech Solutions Pvt Ltd</span>
+        </div>
+      </footer>
 
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>
